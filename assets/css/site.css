@@ -1,0 +1,202 @@
+/* ==========================================================================
+   azwqxr's hideout - shared Windows 7 desktop
+   Loaded AFTER 7.css and winbox.min.css on every page.
+   Want the real Win7 wallpaper? Set --hd-wallpaper: url("/images/wallpaper.jpg");
+   ========================================================================== */
+
+:root {
+  --hd-wallpaper: none;
+  --hd-link: #0066cc;
+}
+
+/* ---------- desktop ---------- */
+html, body { height: 100%; margin: 0; overflow: hidden; }
+
+body {
+  font: 12px/1.45 "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+  color: #000;
+}
+
+body, .hd-wallpaper {
+  background-color: #2d82d6;
+  background-image:
+    var(--hd-wallpaper),
+    radial-gradient(ellipse 26% 22% at 70% -4%, rgba(255, 130, 70, .75), rgba(255, 130, 70, 0) 70%),
+    radial-gradient(ellipse 55% 45% at 58% 14%, rgba(190, 235, 255, .85), rgba(190, 235, 255, 0) 70%),
+    radial-gradient(ellipse 28% 26% at 84% 104%, rgba(255, 230, 90, .8), rgba(255, 230, 90, 0) 70%),
+    radial-gradient(ellipse 38% 22% at 68% 106%, rgba(100, 190, 60, .75), rgba(100, 190, 60, 0) 72%),
+    linear-gradient(160deg, #2d82d6 0%, #3f9be6 42%, #1c5fb4 100%);
+  background-size: cover;
+  background-attachment: fixed;
+}
+
+a { color: var(--hd-link); }
+a:hover { color: #3399ff; }
+
+/* ---------- WinBox: frameless host, the 7.css window is the visible chrome ---------- */
+.winbox.hd {
+  background: transparent !important;
+  padding: 0 !important;
+  border-radius: 8px 8px 4px 4px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .45) !important;
+}
+.winbox.hd.max { border-radius: 0; }
+.winbox.hd .wb-header { display: none !important; }
+.winbox.hd .wb-body {
+  inset: 0 !important;
+  top: 0 !important;
+  margin: 0 !important;
+  background: transparent !important;
+  overflow: hidden !important;
+  contain: none !important;
+}
+
+/* keep iframes / players from stealing the mouse while dragging or resizing */
+body.hd-dragging { user-select: none; -webkit-user-select: none; }
+body.hd-dragging iframe,
+body.hd-dragging ruffle-player { pointer-events: none; }
+
+/* ---------- the window itself (7.css .window.glass) ---------- */
+.hd-win {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  margin: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
+.hd-win > .title-bar {
+  flex: none;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+.hd-win > .window-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.hd-win .title-bar-controls button:disabled {
+  filter: grayscale(1);
+  opacity: .65;
+  pointer-events: none;
+}
+
+.hd-content { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px 14px; }
+.hd-content.flush { padding: 0; overflow: hidden; }
+.hd-content > :first-child { margin-top: 0; }
+.hd-content p { margin: 0 0 10px; }
+.hd-content h1, .hd-content h2, .hd-content h3 { margin: 0 0 8px; font-weight: 700; }
+.hd-content h1 { font-size: 16px; }
+.hd-content h2 { font-size: 14px; }
+.hd-content h3 { font-size: 13px; }
+
+.hd-status {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 8px;
+  border-top: 1px solid #d6d6d6;
+  background: linear-gradient(#fafafa, #e8e8e8);
+  font-size: 11px;
+  color: #444;
+}
+
+.hd-frame { display: block; width: 100%; height: 100%; border: 0; background: #000; }
+.hd-popup { padding: 12px 14px; }
+.hd-popup p { margin: 0 0 8px; }
+.hd-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+.hd-embed {
+  height: 160px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  background: #fff;
+  border: 1px solid #8e8f8f;
+  box-shadow: inset 1px 1px 2px rgba(0, 0, 0, .25);
+}
+
+/* used only to measure a window's natural height before it is shown */
+.hd-measure { position: fixed; left: -99999px; top: 0; visibility: hidden; pointer-events: none; }
+.hd-measure .hd-win,
+.hd-measure .hd-win > .window-body,
+.hd-measure .hd-content { height: auto; overflow: visible; }
+
+/* ---------- launcher tiles (every card on the old site) ---------- */
+.hd-launcher {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 8px;
+}
+.hd-launcher.compact { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+.hd-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 8px 10px;
+  text-align: left;
+}
+.hd-tile strong { font-weight: 600; }
+.hd-tile span { font-size: 11px; color: #555; }
+.hd-tile img {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  border: 1px solid #777;
+  margin-bottom: 4px;
+}
+.hd-launcher.compact .hd-tile { padding: 4px; }
+.hd-launcher.compact .hd-tile img { margin: 0; }
+
+/* ---------- shown only if the WinBox CDN is blocked ---------- */
+.hd-fallback { position: fixed; z-index: 100; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); }
+
+/* ---------- docs ---------- */
+.hd-docs { display: grid; grid-template-columns: 230px 1fr; height: 100%; }
+.hd-docs nav { overflow: auto; padding: 10px; border-right: 1px solid #c9d3df; background: #f4f7fb; }
+.hd-docs nav ul.tree-view { margin: 0; }
+.hd-docs nav a { text-decoration: none; }
+.hd-docs nav a.active { font-weight: 700; }
+.hd-docs main { overflow: auto; padding: 16px 20px; }
+.hd-docs pre { margin: 12px 0; padding: 10px 12px; overflow-x: auto; background: #1e1e1e; color: #dcdcdc; font: 12px Consolas, "Courier New", monospace; }
+@media (max-width: 640px) {
+  .hd-docs { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .hd-docs nav { max-height: 140px; border-right: 0; border-bottom: 1px solid #c9d3df; }
+}
+
+/* ---------- file viewer ---------- */
+.hd-viewer { display: flex; flex-direction: column; gap: 8px; height: 100%; }
+.hd-viewer .sunken-panel { flex: 1; min-height: 0; overflow: auto; }
+.hd-viewer table { width: 100%; }
+.hd-viewer td:not(:first-child), .hd-viewer th:not(:first-child) { width: 1%; white-space: nowrap; }
+.hd-viewer td:first-child { word-break: break-word; }
+.hd-file-body { padding: 10px; }
+.hd-file-body img, .hd-file-body video { max-width: 100%; display: block; }
+.hd-file-body audio { width: 100%; }
+.hd-file-body pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 12px Consolas, "Courier New", monospace; }
+
+/* ---------- flash games ---------- */
+.hd-games-search { margin-bottom: 10px; }
+.hd-games-search input { width: 100%; box-sizing: border-box; }
+.hd-games fieldset { margin: 0 0 10px; }
+.hd-player { width: 100%; height: 100%; background: #000; }
+.hd-player > * { width: 100%; height: 100%; }
+
+#global-loader { position: fixed; inset: 0; z-index: 999999; display: flex; align-items: center; justify-content: center; transition: opacity .4s ease; }
+#global-loader.hidden { opacity: 0; pointer-events: none; }
+#global-loader .window { width: min(360px, calc(100vw - 24px)); }
+#global-loader code { font: 12px Consolas, "Courier New", monospace; }
+#global-loader .cursor { animation: hd-blink 1s steps(1) infinite; }
+@keyframes hd-blink { 50% { opacity: 0; } }

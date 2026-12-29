@@ -1,0 +1,77 @@
+/* BL save editor - layout inside the Win7 window. Colours/buttons/inputs come from 7.css. */
+.bl-app { display: flex; flex-direction: column; height: 100%; min-height: 0; background: #f0f0f0; }
+
+/* menu bar */
+.bl-menubar { flex: none; display: flex; background: linear-gradient(#fdfdfd, #e9eef5); border-bottom: 1px solid #b8c3d1; position: relative; z-index: 5; }
+.bl-menu { position: relative; }
+.bl-menu-btn { all: unset; box-sizing: border-box; padding: 3px 10px; cursor: default; font-size: 12px; }
+.bl-menu-btn:hover, .bl-menu.open .bl-menu-btn { background: linear-gradient(#f6fbff, #cfe3fa); box-shadow: inset 0 0 0 1px #7da2ce; }
+.bl-menu-list { position: absolute; left: 0; top: 100%; min-width: 230px; margin: 0; padding: 2px; list-style: none; background: #f6f8fb; border: 1px solid #7a8da6; box-shadow: 3px 3px 8px rgba(0,0,0,.35); }
+.bl-menu-list[hidden] { display: none; }
+.bl-menu-list button { all: unset; box-sizing: border-box; display: flex; justify-content: space-between; gap: 24px; width: 100%; padding: 3px 10px 3px 24px; font-size: 12px; cursor: default; position: relative; }
+.bl-menu-list button:hover { background: linear-gradient(#f9fcff, #cfe3fa); box-shadow: inset 0 0 0 1px #7da2ce; }
+.bl-menu-list button[disabled] { color: #999; pointer-events: none; }
+.bl-menu-list button.checked::before { content: "\2713"; position: absolute; left: 8px; }
+.bl-menu-list kbd { font: inherit; color: #666; }
+.bl-sep { height: 1px; margin: 3px 2px; background: #c5cfdc; }
+
+/* toolbar */
+.bl-toolbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 6px; background: linear-gradient(#f9fbfd, #e3e9f1); border-bottom: 1px solid #b8c3d1; }
+.bl-toolbar button { min-width: 0; padding: 0 9px; }
+.bl-toolbar button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px #3399ff; background: linear-gradient(#dcecff, #b5d4f7); }
+.bl-group { display: flex; align-items: center; gap: 3px; }
+.bl-divider { width: 1px; height: 22px; background: #b0bccb; }
+.bl-readout { min-width: 44px; text-align: center; }
+.bl-field { display: flex; align-items: center; gap: 4px; margin: 0; }
+.bl-field input[type="number"] { width: 56px; }
+
+/* body */
+.bl-body { flex: 1 1 auto; min-height: 0; display: flex; }
+.bl-palette, .bl-inspector { flex: none; display: flex; flex-direction: column; gap: 6px; width: 220px; padding: 6px; background: #f4f7fb; overflow: auto; box-sizing: border-box; }
+.bl-palette { border-right: 1px solid #b8c3d1; }
+.bl-inspector { border-left: 1px solid #b8c3d1; width: 250px; }
+.bl-panel-title { font-weight: 700; padding: 0 0 2px; border-bottom: 1px solid #c9d3df; }
+.bl-muted { color: #666; }
+.bl-strong { font-weight: 700; }
+#bl-search { width: 100%; box-sizing: border-box; }
+.bl-palette-list { flex: 1; min-height: 0; overflow: auto; background: #fff; border: 1px solid #8e8f8f; box-shadow: inset 1px 1px 2px rgba(0,0,0,.2); }
+.bl-palette-list details > summary { padding: 2px 6px; font-weight: 600; background: #e6edf6; cursor: default; position: sticky; top: 0; }
+.bl-item { all: unset; box-sizing: border-box; display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 2px 8px 2px 14px; cursor: default; }
+.bl-item:hover { background: #e3f0ff; }
+.bl-item.active { background: #3399ff; color: #fff; }
+.bl-item small { opacity: .65; font-family: Consolas, monospace; white-space: pre; }
+
+/* canvas */
+.bl-canvas-wrap { position: relative; flex: 1 1 auto; min-width: 0; background: #151a28; overflow: hidden; }
+#bl-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+.bl-hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; color: #aab6cf; line-height: 1.7; pointer-events: none; padding: 20px; }
+.bl-hint[hidden] { display: none; }
+.bl-coords { position: absolute; left: 8px; bottom: 6px; padding: 1px 6px; font: 11px Consolas, monospace; color: #dfe8ff; background: rgba(0,0,0,.55); pointer-events: none; }
+
+/* inspector form */
+.bl-insp { display: flex; flex-direction: column; gap: 6px; }
+.bl-insp[hidden], #bl-insp-none[hidden] { display: none; }
+.bl-insp label { display: flex; flex-direction: column; gap: 2px; margin: 0; }
+.bl-insp input[type="text"], .bl-insp input[type="number"], .bl-insp select, .bl-insp textarea { width: 100%; box-sizing: border-box; }
+.bl-insp textarea { font: 11px Consolas, monospace; resize: vertical; }
+.bl-insp input[type="color"] { width: 100%; height: 22px; padding: 0; }
+.bl-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.bl-row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+.bl-check { flex-direction: row !important; align-items: center; gap: 6px !important; align-self: end; }
+.bl-problem { padding: 6px; background: #fff0f0; border: 1px solid #d99; color: #900; }
+.bl-problem[hidden] { display: none; }
+
+/* dialogs (WinBox popups) */
+.bl-dialog { display: flex; flex-direction: column; gap: 8px; }
+.bl-dialog textarea { width: 100%; box-sizing: border-box; font: 12px Consolas, monospace; resize: vertical; }
+.bl-dialog .hd-actions { margin-top: 0; }
+.bl-dialog table { width: 100%; }
+.bl-dialog .bl-scroll { max-height: 260px; overflow: auto; }
+.bl-dialog tr[data-uid] { cursor: default; }
+.bl-keys td:first-child { font-family: Consolas, monospace; padding-right: 18px; white-space: nowrap; }
+.bl-msg { min-height: 16px; color: #444; }
+.bl-msg.err { color: #b00; }
+
+@media (max-width: 860px) {
+  .bl-palette, .bl-inspector { width: 160px; }
+}
