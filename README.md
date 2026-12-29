@@ -18,11 +18,16 @@ It is a static site with no build step.
 ## Features
 
 - Import / export save strings, open and save `.txt` files
-- Top, front and side views with a layer selector; pan, zoom, marquee select
+- 2D grid with top, front and side views and a layer selector; pan, zoom, marquee select
+- 3D view: orbit, pan and zoom, click to select, and a "slice at layer" mode to look inside a build
+  (placing and erasing happen in the 2D view)
+- Multi-cell components (beams, panels, signs ...) fill all their cells on the grid and in 3D, turn with
+  the "Facing" setting, and can't be placed on top of each other or out of the build area
 - Select, place, erase, move (drag or arrow keys), copy / cut / paste, duplicate, undo / redo
 - Searchable list of all 194 components; inspector for component, position, rotation, colour, material,
   custom data, world ID and wire data
 - "Check save for problems": malformed components, unknown IDs, shared positions or world IDs
+- Component sizes dialog (Tools > Component sizes) to set how many cells each component fills
 - Keyboard shortcuts (Help > Keyboard shortcuts)
 
 ## The save format (as understood by this editor)
@@ -38,6 +43,20 @@ Anything the editor does not change - custom data, world IDs, wire data, and com
 is written back exactly as it was read, so an unedited import exports byte-for-byte identically.
 Wire lines drawn on the grid (View > Wires) are an experimental guess and are never written back.
 
+## Component sizes
+
+Position, rotation and colour are all the save string stores for a component; how many cells it fills comes
+from the game. The editor ships with the sizes the component names state outright (Beam 1x2 to 1x8, the 8x8
+and 16x16 RGB2 panels, the 1x2 signs). Everything else is 1x1x1 until you set it.
+
+A size is width x height x depth for a component facing +Z (the "+Z" rotation). The saved position is the
+corner cell; width and height grow toward +X and +Y, and depth grows in the facing direction. Turning the
+component turns its footprint. If the game anchors parts differently, tell the editor with the sizes dialog
+or adjust `extent()` in `js/editor.js`.
+
+Sizes you set are kept in your browser. Choose "Copy as code" in the dialog and paste the result over
+`DEFAULTS` in `js/footprints.js` to make them part of the repo.
+
 ## Files
 
 | Path | What it is |
@@ -45,6 +64,8 @@ Wire lines drawn on the grid (View > Wires) are an experimental guess and are ne
 | `index.html`, `editor.css` | the page and its layout |
 | `js/data.js` | component, material and rotation tables |
 | `js/format.js` | save string parsing and encoding |
-| `js/editor.js` | document state, undo / redo, selection, canvas drawing |
+| `js/footprints.js` | how many cells each component fills (edit `DEFAULTS` here) |
+| `js/editor.js` | document state, undo / redo, selection, footprints, 2D canvas drawing |
+| `js/view3d.js` | the 3D view: a small canvas renderer with orbit camera and picking |
 | `js/app.js` | menus, panels, canvas input, dialogs |
 | `assets/` | the Windows 7 window system (7.css theme + WinBox wrapper) |

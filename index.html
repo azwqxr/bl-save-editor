@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="https://unpkg.com/7.css">
 <link rel="stylesheet" href="https://unpkg.com/winbox@0.2.82/dist/css/winbox.min.css">
 <link rel="stylesheet" href="assets/css/site.css?v=5">
-<link rel="stylesheet" href="editor.css?v=1">
+<link rel="stylesheet" href="editor.css?v=2">
 <script>/* fail-safe: if the window system can't start, show the plain page instead of a blank one */
 window.__hdReveal=function(){var p=document.getElementById("page");if(!p||p.dataset.shown)return;p.dataset.shown="1";p.hidden=false;p.style.cssText="background:#fff;color:#000;margin:12px;padding:12px;font:14px/1.4 sans-serif";document.body.style.overflow="auto";var m=document.createElement("p");m.className="hd-failmsg";m.style.cssText="margin:12px;padding:8px;background:#fee;color:#900;font:bold 13px sans-serif;border:1px solid #c88";m.textContent="The window system failed to load, so this is the plain version of the page."+(window.__hdError?" ("+window.__hdError+")":(window.Hideout?"":" (hideout.js did not load)"));p.before(m);};
 setTimeout(window.__hdReveal,4000);
@@ -19,10 +19,18 @@ setTimeout(window.__hdReveal,4000);
 <body>
 <div id="page" hidden>
 <div class="bl-app">
-  <nav class="bl-menubar" aria-label="Menu"><div class="bl-menu"><button type="button" class="bl-menu-btn">File</button><ul class="bl-menu-list" hidden><li><button type="button" data-cmd="file.new">New<kbd></kbd></button></li><li><button type="button" data-cmd="file.open">Open file...<kbd>Ctrl+O</kbd></button></li><li><button type="button" data-cmd="file.save">Save as .txt<kbd>Ctrl+S</kbd></button></li><li class="bl-sep" role="separator"></li><li><button type="button" data-cmd="file.import">Import save string...<kbd></kbd></button></li><li><button type="button" data-cmd="file.export">Export save string...<kbd></kbd></button></li></ul></div><div class="bl-menu"><button type="button" class="bl-menu-btn">Edit</button><ul class="bl-menu-list" hidden><li><button type="button" data-cmd="edit.undo">Undo<kbd>Ctrl+Z</kbd></button></li><li><button type="button" data-cmd="edit.redo">Redo<kbd>Ctrl+Y</kbd></button></li><li class="bl-sep" role="separator"></li><li><button type="button" data-cmd="edit.cut">Cut<kbd>Ctrl+X</kbd></button></li><li><button type="button" data-cmd="edit.copy">Copy<kbd>Ctrl+C</kbd></button></li><li><button type="button" data-cmd="edit.paste">Paste<kbd>Ctrl+V</kbd></button></li><li><button type="button" data-cmd="edit.duplicate">Duplicate<kbd>Ctrl+D</kbd></button></li><li><button type="button" data-cmd="edit.delete">Delete<kbd>Del</kbd></button></li><li class="bl-sep" role="separator"></li><li><button type="button" data-cmd="edit.selectLayer">Select layer<kbd>Ctrl+A</kbd></button></li><li><button type="button" data-cmd="edit.selectAll">Select everything<kbd>Ctrl+Shift+A</kbd></button></li></ul></div><div class="bl-menu"><button type="button" class="bl-menu-btn">View</button><ul class="bl-menu-list" hidden><li><button type="button" data-cmd="view.grid">Grid<kbd></kbd></button></li><li><button type="button" data-cmd="view.ghost">Show layer below<kbd></kbd></button></li><li><button type="button" data-cmd="view.wires">Wires (experimental)<kbd></kbd></button></li><li class="bl-sep" role="separator"></li><li><button type="button" data-cmd="view.palette">Components panel<kbd></kbd></button></li><li><button type="button" data-cmd="view.inspector">Inspector panel<kbd></kbd></button></li><li class="bl-sep" role="separator"></li><li><button type="button" data-cmd="view.fit">Fit to content<kbd>F</kbd></button></li></ul></div><div class="bl-menu"><button type="button" class="bl-menu-btn">Tools</button><ul class="bl-menu-list" hidden><li><button type="button" data-cmd="tools.validate">Check save for problems...<kbd></kbd></button></li></ul></div><div class="bl-menu"><button type="button" class="bl-menu-btn">Help</button><ul class="bl-menu-list" hidden><li><button type="button" data-cmd="help.shortcuts">Keyboard shortcuts<kbd></kbd></button></li><li><button type="button" data-cmd="help.about">About<kbd></kbd></button></li></ul></div></nav>
+  <nav class="bl-menubar" aria-label="Menu"><div class="bl-menu"><button type="button" class="bl-menu-btn">File</button><ul class="bl-menu-list" hidden><li><button type="button" data-cmd="file.new">New<kbd></kbd></button></li><li><button type="button" data-cmd="file.open">Open file...<kbd>Ctrl+O</kbd></button></li><li><button type="button" data-cmd="file.save">Save as .txt<kbd>Ctrl+S</kbd></button></li><li class="bl-sep" role="separator"></li><li><button type="button" data-cmd="file.import">Import save string...<kbd></kbd></button></li><li><button type="button" data-cmd="file.export">Export save string...<kbd></kbd></button></li></ul></div><div class="bl-menu"><button type="button" class="bl-menu-btn">Edit</button><ul class="bl-menu-list" hidden><li><button type="button" data-cmd="edit.undo">Undo<kbd>Ctrl+Z</kbd></button></li><li><button type="button" data-cmd="edit.redo">Redo<kbd>Ctrl+Y</kbd></button></li><li class="bl-sep" role="separator"></li><li><button type="button" data-cmd="edit.cut">Cut<kbd>Ctrl+X</kbd></button></li><li><button type="button" data-cmd="edit.copy">Copy<kbd>Ctrl+C</kbd></button></li><li><button type="button" data-cmd="edit.paste">Paste<kbd>Ctrl+V</kbd></button></li><li><button type="button" data-cmd="edit.duplicate">Duplicate<kbd>Ctrl+D</kbd></button></li><li><button type="button" data-cmd="edit.delete">Delete<kbd>Del</kbd></button></li><li class="bl-sep" role="separator"></li><li><button type="button" data-cmd="edit.selectLayer">Select layer<kbd>Ctrl+A</kbd></button></li><li><button type="button" data-cmd="edit.selectAll">Select everything<kbd>Ctrl+Shift+A</kbd></button></li></ul></div><div class="bl-menu"><button type="button" class="bl-menu-btn">View</button><ul class="bl-menu-list" hidden><li><button type="button" data-cmd="mode.2d">2D view<kbd>1</kbd></button></li><li><button type="button" data-cmd="mode.3d">3D view<kbd>2</kbd></button></li><li class="bl-sep" role="separator"></li><li><button type="button" data-cmd="view.grid">Grid<kbd></kbd></button></li><li><button type="button" data-cmd="view.ghost">Show layer below<kbd></kbd></button></li><li><button type="button" data-cmd="view.wires">Wires (experimental)<kbd></kbd></button></li><li class="bl-sep" role="separator"></li><li><button type="button" data-cmd="view.palette">Components panel<kbd></kbd></button></li><li><button type="button" data-cmd="view.inspector">Inspector panel<kbd></kbd></button></li><li class="bl-sep" role="separator"></li><li><button type="button" data-cmd="view.fit">Fit to content<kbd>F</kbd></button></li></ul></div><div class="bl-menu"><button type="button" class="bl-menu-btn">Tools</button><ul class="bl-menu-list" hidden><li><button type="button" data-cmd="tools.validate">Check save for problems...<kbd></kbd></button></li><li><button type="button" data-cmd="tools.sizes">Component sizes...<kbd></kbd></button></li></ul></div><div class="bl-menu"><button type="button" class="bl-menu-btn">Help</button><ul class="bl-menu-list" hidden><li><button type="button" data-cmd="help.shortcuts">Keyboard shortcuts<kbd></kbd></button></li><li><button type="button" data-cmd="help.about">About<kbd></kbd></button></li></ul></div></nav>
 
   <div class="bl-toolbar">
+    <div class="bl-group" role="group" aria-label="View mode">
+      <button type="button" data-cmd="mode.2d" data-mode="2d" title="Flat grid view (1)" aria-pressed="true">2D</button>
+      <button type="button" data-cmd="mode.3d" data-mode="3d" title="3D view (2)" aria-pressed="false">3D</button>
+    </div>
+    <span class="bl-divider"></span>
     <div class="bl-group" role="group" aria-label="Tools"><button type="button" data-cmd="tool.select" data-tool="select" title="Select and move components (V)" aria-pressed="false">Select</button><button type="button" data-cmd="tool.pan" data-tool="pan" title="Drag to pan the view (H, or hold Space)" aria-pressed="false">Pan</button><button type="button" data-cmd="tool.place" data-tool="place" title="Click the grid to place the chosen component (P)" aria-pressed="false">Place</button><button type="button" data-cmd="tool.erase" data-tool="erase" title="Click or drag to delete components (E)" aria-pressed="false">Erase</button></div>
+    <label class="bl-field" id="bl-facing-wrap" title="The way new components face. Multi-cell parts such as beams extend in this direction.">Facing
+      <select id="bl-facing" aria-label="Facing for new components"></select>
+    </label>
     <span class="bl-divider"></span>
     <div class="bl-group" role="group" aria-label="History">
       <button type="button" data-cmd="edit.undo" title="Undo (Ctrl+Z)">Undo</button>
@@ -36,13 +44,16 @@ setTimeout(window.__hdReveal,4000);
       <button type="button" data-cmd="view.fit" title="Fit to content (F)">Fit</button>
     </div>
     <span class="bl-divider"></span>
-    <label class="bl-field">View
+    <label class="bl-field" id="bl-plane-wrap">View
       <select id="bl-plane" aria-label="View plane"></select>
     </label>
     <label class="bl-field"><span id="bl-layer-label">Layer</span>
       <button type="button" data-cmd="view.layerDown" title="Layer down (Page Down)">&minus;</button>
       <input id="bl-layer" type="number" min="0" max="255" value="0" aria-label="Layer">
       <button type="button" data-cmd="view.layerUp" title="Layer up (Page Up)">+</button>
+    </label>
+    <label class="bl-field" id="bl-slice-wrap" hidden title="Hide everything above the current layer so you can see inside a build">
+      <input id="bl-slice" type="checkbox"> Slice at layer
     </label>
   </div>
 
@@ -55,6 +66,7 @@ setTimeout(window.__hdReveal,4000);
 
     <div class="bl-canvas-wrap" id="bl-canvas-wrap">
       <canvas id="bl-canvas" tabindex="0" aria-label="Editor canvas"></canvas>
+      <canvas id="bl-canvas3d" tabindex="0" aria-label="3D view" hidden></canvas>
       <div class="bl-hint" id="bl-hint">
         <strong>Nothing here yet.</strong><br>
         Use <em>File &rarr; Import save string</em> to load a save,<br>
@@ -76,6 +88,7 @@ setTimeout(window.__hdReveal,4000);
             <label>Y <input id="f-y" type="number" min="0" max="255"></label>
             <label>Z <input id="f-z" type="number" min="0" max="255"></label>
           </div>
+          <div id="f-footprint" class="bl-muted"></div>
           <div class="bl-row2">
             <label>Rotation <select id="f-rot"></select></label>
             <label>Code <input id="f-rotcode" type="text" maxlength="1" spellcheck="false"></label>
@@ -122,8 +135,10 @@ setTimeout(window.__hdReveal,4000);
 <script src="https://unpkg.com/winbox@0.2.82/dist/winbox.bundle.min.js"></script>
 <script src="assets/js/hideout.js?v=5"></script>
 <script src="js/data.js?v=1"></script>
-<script src="js/format.js?v=1"></script>
-<script src="js/editor.js?v=1"></script>
-<script src="js/app.js?v=1"></script>
+<script src="js/format.js?v=2"></script>
+<script src="js/footprints.js?v=1"></script>
+<script src="js/editor.js?v=2"></script>
+<script src="js/view3d.js?v=1"></script>
+<script src="js/app.js?v=2"></script>
 </body>
 </html>

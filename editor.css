@@ -75,3 +75,11 @@
 @media (max-width: 860px) {
   .bl-palette, .bl-inspector { width: 160px; }
 }
+
+/* 3D view + footprints */
+#bl-canvas3d { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; cursor: grab; }
+#bl-canvas[hidden], #bl-canvas3d[hidden], .bl-field[hidden] { display: none; }
+.bl-sizes-table input[type="number"] { width: 52px; }
+.bl-sizes-table td, .bl-sizes-table th { padding: 1px 6px; }
+.bl-sizes-table tr.custom td:first-child { font-weight: 700; }
+.bl-code { font: 11px Consolas, monospace; max-height: 200px; }
