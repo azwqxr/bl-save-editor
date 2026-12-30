@@ -193,6 +193,14 @@
           setVal($("f-x"), c.x); setVal($("f-y"), c.y); setVal($("f-z"), c.z);
           ensureOption($("f-rot"), c.rot, c.rot + " (unknown)"); setVal($("f-rot"), c.rot); setVal($("f-rotcode"), c.rot);
           setVal($("f-color"), F.toHex(c.color)); setVal($("f-hex"), F.toHex(c.color));
+          const locked = window.BLColors.isLocked(c.id);
+          $("f-color").disabled = locked; $("f-hex").disabled = locked;
+          const note = $("f-colorlock"); note.hidden = !locked;
+          if (locked) {
+            const std = window.BLColors.colorFor(c.id);
+            note.textContent = "Colour is fixed for " + window.BLColors.groupFor(c.id) + " (" + [std.r, std.g, std.b].join(", ") + ")." +
+              (window.BLColors.same(std, c.color) ? "" : " This one differs - Tools > Set gate colours to standard fixes it.");
+          }
           ensureOption($("f-mat"), c.mat, c.mat + " (unknown)"); setVal($("f-mat"), c.mat);
           const t = F.parseTail(c.tail);
           setVal($("f-custom"), t.custom); setVal($("f-world"), t.world); setVal($("f-wire"), t.wire);
@@ -240,7 +248,8 @@
       if ($("m-mat").value !== "") patch.mat = $("m-mat").value;
       if ($("m-setcolor").checked) patch.color = F.fromHex($("m-color").value);
       if (!Object.keys(patch).length) { say("Nothing to apply - choose a value first."); return; }
-      E.setFields([...st.selection], patch);
+      const res = E.setFields([...st.selection], patch);
+      if (res.skippedColor) say(res.skippedColor + " logic gate" + (res.skippedColor === 1 ? "" : "s") + " kept " + (res.skippedColor === 1 ? "its" : "their") + " fixed colour.");
     });
     $("m-move").addEventListener("click", () => {
       const d = { x: intOr($("m-dx"), 0), y: intOr($("m-dy"), 0), z: intOr($("m-dz"), 0) };
@@ -503,7 +512,7 @@
 
     function shortcutsDialog() {
       const rows = [["Ctrl+O / Ctrl+S", "Open / save a file"], ["Ctrl+Z / Ctrl+Y", "Undo / redo"], ["Ctrl+C / X / V / D", "Copy / cut / paste / duplicate"], ["Delete", "Delete selection"],
-        ["Ctrl+A", "Select the layer"], ["Ctrl+Shift+A", "Select everything"], ["Arrow keys", "Move selection one cell"], ["Page Up / Page Down", "Change layer"],
+        ["Ctrl+A", "Select the layer"], ["Ctrl+Shift+A", "Select everything"], ["R  /  T", "Rotate the selection left / down"], ["Arrow keys", "Move selection one cell"], ["Page Up / Page Down", "Change layer"],
         ["V  H  P  E", "Select / pan / place / erase tool (2D)"], ["1  /  2", "2D / 3D view"], ["3D: drag, right-drag, wheel", "Orbit, pan, zoom"], ["3D: arrows, Shift+Page Up/Down", "Move selection in X/Z, in Y"], ["Space + drag, middle-drag", "Pan the view"], ["Mouse wheel", "Zoom"], ["+  -  F", "Zoom in / out / fit"], ["Shift or Ctrl + click", "Add to selection"]];
       dialog("shortcuts", "Keyboard shortcuts", 400, (body) => body.append(h("table", { class: "bl-keys" }, h("tbody", {}, rows.map(([k, v]) => h("tr", {}, h("td", {}, k), h("td", {}, v)))))));
     }
@@ -512,7 +521,7 @@
         h("h3", {}, "BL save editor"),
         h("p", {}, "made by azwqxr. Built with 7.css and WinBox.js."),
         h("p", {}, "Save strings are read as: component ID, 4-character position, rotation, 4-character colour, optional material, then optional custom data, world ID and wire data. Anything the editor doesn't change - custom data, world IDs, wire data, and components it can't decode - is written back exactly as it was read."),
-        h("p", {}, "Wire lines on the grid are an experimental guess at the wire format and are only drawn, never written. Multi-cell parts (beams, panels, EEPROMs ...) are drawn using the sizes in Tools > Component sizes. Components that share a cell with another one are \"glitched\" and flash in their inverse colour every second. Pasted or duplicated copies don't carry their world ID or wires, since those would clash with the originals."),
+        h("p", {}, "Wire lines on the grid are an experimental guess at the wire format and are only drawn, never written. Multi-cell parts (beams, panels, EEPROMs ...) are drawn using the sizes in Tools > Component sizes. Logic gates, counters, latches, memory, randomizers, time and transmission gates have a fixed colour that can't be changed. Components that share a cell with another one are \"glitched\" and flash in their inverse colour every second. Pasted or duplicated copies don't carry their world ID or wires, since those would clash with the originals."),
         h("p", {}, "Your work is autosaved in this browser. Use Save or Export to keep a copy.")));
     }
 
@@ -540,7 +549,20 @@
       if (!st.selection.size) return;
       if (!E.moveBy([...st.selection], { x, y, z })) say("Can't move: that would leave the 0-255 build area.", true);
     };
+    /* R and T: turn the selection to Left / Down (with nothing selected, set the rotation for new parts) */
+    function rotateTo(code) {
+      const name = D.rotation(code).name;
+      const n = st.selection.size;
+      if (n) { E.setFields([...st.selection], { rot: code }); say("Rotated " + n + " to " + name + "."); }
+      else { st.placeRot = code; $("bl-facing").value = code; say("New components will be rotated " + name + "."); }
+    }
     const commands = {
+      "edit.rotateLeft": () => rotateTo("M"),
+      "edit.rotateDown": () => rotateTo("L"),
+      "tools.fixColors": () => {
+        const n = E.applyStandardColors();
+        say(n ? "Set " + n + " gate" + (n === 1 ? "" : "s") + " to the standard colour." : "All gates already have their standard colour.");
+      },
       "file.new": () => (st.components.length ? ask("Start a new save?", "This clears the editor. Use Undo to bring it back, or Export first to keep a copy.", "New", () => { E.reset(); try { localStorage.removeItem(AUTOSAVE_KEY); } catch {} say("New save."); }) : E.reset()),
       "file.open": () => $("bl-file").click(),
       "file.save": () => downloadText(E.toText(false)),
@@ -616,6 +638,8 @@
       else if (!mod && k === "2") setMode("3d");
       else if (!mod && (k === "+" || k === "=")) commands["view.zoomIn"]();
       else if (!mod && k === "-") commands["view.zoomOut"]();
+      else if (!mod && k === "r") rotateTo("M");
+      else if (!mod && k === "t") rotateTo("L");
       else if (!mod && k === "f") fitView();
       else if (!mod && k === "v") setTool("select");
       else if (!mod && k === "h") setTool("pan");

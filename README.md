@@ -30,6 +30,7 @@ It is a static site with no build step.
   in both the 2D and 3D views
 - "Check save for problems": malformed components, unknown IDs, overlaps, shared world IDs, parts outside the build area
 - Component sizes dialog (Tools > Component sizes) to set how many cells each component fills
+- Logic gates have fixed colours (see below); **R** turns the selection to Left, **T** to Down
 - Keyboard shortcuts (Help > Keyboard shortcuts)
 
 ## The save format (as understood by this editor)
@@ -61,6 +62,17 @@ turns a given part is the editor's assumption - if one turns the wrong way, fix 
 Sizes you set in Tools > Component sizes are kept in your browser. "Copy as code" writes out a `DEFAULTS` table
 to paste over the one in `js/footprints.js` to make them permanent.
 
+## Fixed gate colours
+
+Logic gates can't be recoloured: their colour belongs to the kind of gate. `js/colors.js` holds the colours and which
+components use them - 8-bit gates, primitive gates and splitters, math gates and multiplexers are 0, 255, 0;
+counters, latches and memory are 0, 251, 255; randomizers 179, 0, 255; time gates 0, 12, 255; transmission gates
+193, 195, 56. Everything else (blocks, lights, buttons ...) can be coloured freely.
+
+New gates start with their colour, a colour edit skips gates, and turning a part into a gate type gives it that
+colour. A save you import is never rewritten behind your back: a gate whose stored colour differs is flagged in
+the problem check, and Tools > Set gate colours to standard fixes them all in one undoable step.
+
 ## Files
 
 | Path | What it is |
@@ -69,6 +81,7 @@ to paste over the one in `js/footprints.js` to make them permanent.
 | `js/data.js` | component, material and rotation tables |
 | `js/format.js` | save string parsing and encoding |
 | `js/footprints.js` | how many cells each component fills (edit `DEFAULTS` here) |
+| `js/colors.js` | the fixed colour of each kind of logic gate |
 | `js/editor.js` | document state, undo / redo, selection, footprints, 2D canvas drawing |
 | `js/view3d.js` | the 3D view: a small canvas renderer with orbit camera and picking |
 | `js/app.js` | menus, panels, canvas input, dialogs |

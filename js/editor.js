@@ -201,6 +201,8 @@
   function addComponent(id, pos, { record = true, rot = "A" } = {}) {
     const c = F.blank(id);
     Object.assign(c, { x: 0, y: 0, z: 0, rot }, pos);
+    const fixed = global.BLColors && global.BLColors.colorFor(id);
+    if (fixed) c.color = fixed;
     const apply = () => { state.components.push(c); state.selection = new Set([c.uid]); };
     if (record) edit(apply); else { apply(); changed(); }
     return c;
@@ -226,27 +228,48 @@
   }
   function removeSelected() { return remove([...state.selection]); }
 
-  /* patch: any of id, x, y, z, rot, mat, color, custom, world, wire */
+  /* patch: any of id, x, y, z, rot, mat, color, custom, world, wire.
+     Logic gates have a fixed colour: a colour patch skips them (and the count of skipped parts is returned),
+     and changing a part to a gate type gives it that gate's colour. */
   function setFields(uids, patch) {
     const targets = uids.map(byUid).filter(Boolean);
-    if (!targets.length) return;
+    const out = { skippedColor: 0 };
+    if (!targets.length) return out;
+    const CL = global.BLColors;
     edit(() => {
       for (const c of targets) {
-        if (patch.id !== undefined && patch.id !== "") c.id = patch.id;
+        if (patch.id !== undefined && patch.id !== "") {
+          c.id = patch.id;
+          const fixed = CL && CL.colorFor(c.id);
+          if (fixed) c.color = fixed;
+        }
         for (const k of ["x", "y", "z"]) {
           if (patch[k] !== undefined && Number.isInteger(patch[k]) && placed(c)) c[k] = Math.max(0, Math.min(GRID - 1, patch[k]));
         }
         if (patch.rot !== undefined && patch.rot !== "") c.rot = patch.rot[0];
         if (patch.mat !== undefined) c.mat = patch.mat;
-        if (patch.color) c.color = { ...patch.color };
+        if (patch.color) { if (CL && CL.isLocked(c.id)) out.skippedColor++; else c.color = { ...patch.color }; }
         if (["custom", "world", "wire"].some((k) => patch[k] !== undefined) && placed(c)) {
           const t = F.parseTail(c.tail);
           for (const k of ["custom", "world", "wire"]) if (patch[k] !== undefined) t[k] = patch[k];
           c.tail = F.buildTail(t);
         }
-        if (c.raw !== null && placed(c)) c.raw = null;
       }
     });
+    return out;
+  }
+
+  /* logic gates whose colour isn't the standard one (e.g. in an imported save) */
+  function offColor() {
+    const CL = global.BLColors;
+    return CL ? state.components.filter((c) => placed(c) && CL.isLocked(c.id) && !CL.same(c.color, CL.colorFor(c.id))) : [];
+  }
+  /* set those gates to the standard colour (one undo step); returns how many changed */
+  function applyStandardColors() {
+    const list = offColor();
+    if (!list.length) return 0;
+    edit(() => list.forEach((c) => { c.color = global.BLColors.colorFor(c.id); }));
+    return list.length;
   }
 
   /* move everything selected; returns false if it would leave the 0..255 build area */
@@ -413,6 +436,10 @@
     const nameOf = (c) => (D.item(c.id) ? D.item(c.id).name : "Unknown (" + JSON.stringify(c.id) + ")");
     const placedList = state.components.filter(placed);
     const boxes = placedList.map((c) => ({ c, e: extent(c) }));
+    for (const c of offColor()) {
+      const std = global.BLColors.colorFor(c.id);
+      issues.push({ uid: c.uid, level: "warning", text: nameOf(c) + " is not its standard colour (" + [std.r, std.g, std.b].join(",") + ") - " + global.BLColors.groupFor(c.id) + " have a fixed colour. Tools > Set gate colours to standard fixes it." });
+    }
     for (const { c, e } of boxes) if (!insideGrid(e)) issues.push({ uid: c.uid, level: "warning", text: nameOf(c) + " extends outside the 0-255 build area." });
     for (const [uid, at] of overlapScan().where) {
       const c = byUid(uid);
@@ -589,7 +616,7 @@
     undo, redo, canUndo, canRedo, discardLastUndo,
     setPlane, setLayer, setZoom, fit, resize, attachCanvas, draw,
     cellToScreen, screenToCell, inGrid, topAtCell, componentsAtCell, inRect, byUid, placed,
-    decodeWires, label, extent, planeBox, canPlace, insideGrid, isMulti, onLayer, validate, clampInside, ROTATE, glitched, flashPhase, shownColor,
+    decodeWires, label, extent, planeBox, canPlace, insideGrid, isMulti, onLayer, validate, clampInside, ROTATE, offColor, applyStandardColors, glitched, flashPhase, shownColor,
     size: () => ({ w: viewW, h: viewH }),
     pushUndo, changed,
   };
