@@ -134,7 +134,7 @@
     return endsWithSemicolon && s ? s + ";" : s;
   }
 
-  function validate(components) {
+  function validate(components, { skipPositions = false } = {}) {
     const issues = [];
     const worlds = new Map();
     const name = (c) => (global.BLData.item(c.id) ? global.BLData.item(c.id).name : "Unknown (" + JSON.stringify(c.id) + ")");
@@ -151,7 +151,7 @@
     }
     const at = new Map();
     for (const c of components) {
-      if (c.problem) continue;
+      if (c.problem || skipPositions) continue;
       const k = c.x + "," + c.y + "," + c.z;
       if (at.has(k)) issues.push({ uid: c.uid, level: "warning", text: name(c) + " shares the position " + k + " with another component." });
       else at.set(k, c.uid);

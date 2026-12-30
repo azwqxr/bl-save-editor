@@ -23,19 +23,21 @@
     const canvas = $("bl-canvas"), wrap = $("bl-canvas-wrap");
     let hover = null, drag = null, marquee = null, spaceDown = false, drawQueued = false, lastMessage = "";
 
+    const V3 = window.BLView3D, FP = window.BLFootprints, canvas3 = $("bl-canvas3d");
     E.attachCanvas(canvas);
+    V3.attach(canvas3);
 
     /* ---------------- drawing & status ---------------- */
     function scheduleDraw() {
       if (drawQueued) return;
       drawQueued = true;
-      requestAnimationFrame(() => { drawQueued = false; E.draw({ marquee, hover }); });
+      requestAnimationFrame(() => { drawQueued = false; if (st.mode === "3d") V3.draw(); else E.draw({ marquee, hover }); });
     }
     function say(text, isError) { lastMessage = text; updateStatus(); if (isError) console.warn(text); }
     function updateStatus() {
       if (!statusEl) return;
       const n = st.components.length, s = st.selection.size;
-      const issues = F.validate(st.components).length;
+      const issues = E.validate().length;
       const parts = [n + (n === 1 ? " component" : " components")];
       if (s) parts.push(s + " selected");
       if (issues) parts.push(issues + (issues === 1 ? " problem" : " problems"));
@@ -44,6 +46,7 @@
     }
     function updateCoords() {
       const a = E.axes(), el = $("bl-coords");
+      if (st.mode === "3d") { el.textContent = "drag: orbit   right-drag or Shift+drag: pan   wheel: zoom   click: select"; return; }
       if (hover && E.inGrid(hover)) el.textContent = a.u.toUpperCase() + " " + hover.u + "   " + a.v.toUpperCase() + " " + hover.v + "   layer " + a.l.toUpperCase() + " " + st.layer;
       else el.textContent = "layer " + a.l.toUpperCase() + " " + st.layer;
     }
@@ -52,12 +55,21 @@
     for (const [key, p] of Object.entries(E.PLANES)) $("bl-plane").append(h("option", { value: key }, p.label));
 
     function syncToolbar() {
+      const is3d = st.mode === "3d";
       $("bl-plane").value = st.plane;
       $("bl-layer").value = st.layer;
-      $("bl-layer-label").textContent = "Layer (" + E.axes().l.toUpperCase() + ")";
+      $("bl-layer-label").textContent = (is3d ? "Slice layer (Y)" : "Layer (" + E.axes().l.toUpperCase() + ")");
       $("bl-zoom").textContent = Math.round((st.zoom / 24) * 100) + "%";
-      document.querySelectorAll("[data-tool]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tool === st.tool)));
+      document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === st.mode)));
+      canvas.hidden = is3d; canvas3.hidden = !is3d;
+      $("bl-plane-wrap").hidden = is3d; $("bl-slice-wrap").hidden = !is3d; $("bl-facing-wrap").hidden = is3d;
+      $("bl-slice").checked = st.slice;
+      document.querySelectorAll("[data-tool]").forEach((b) => {
+        b.setAttribute("aria-pressed", String(!is3d && b.dataset.tool === st.tool));
+        b.disabled = is3d && ["place", "erase"].includes(b.dataset.tool);
+      });
       canvas.style.cursor = { select: "default", pan: "grab", place: "crosshair", erase: "crosshair" }[st.tool];
+      const focusEl = is3d ? canvas3 : canvas; void focusEl;
       document.querySelectorAll("[data-cmd]").forEach((b) => {
         const c = b.dataset.cmd;
         if (c === "edit.undo") b.disabled = !E.canUndo();
@@ -72,7 +84,24 @@
     $("bl-plane").addEventListener("change", (e) => E.setPlane(e.target.value));
     $("bl-layer").addEventListener("change", (e) => { E.setLayer(parseInt(e.target.value, 10) || 0); });
 
-    function setTool(t) { st.tool = t; syncToolbar(); scheduleDraw(); }
+    function setTool(t) {
+      if (st.mode === "3d" && (t === "place" || t === "erase")) { say("Placing and erasing happen in the 2D view - switch with the 2D button."); return; }
+      st.tool = t; syncToolbar(); scheduleDraw();
+    }
+    function fitView() { if (st.mode === "3d") V3.fit(); else E.fit(); scheduleDraw(); }
+    function setMode(m) {
+      if (st.mode === m) return;
+      st.mode = m;
+      if (m === "3d") { if (["place", "erase"].includes(st.tool)) st.tool = "select"; E.resize(); V3.resize(); V3.fit(); }
+      else E.resize();
+      syncToolbar(); updateCoords(); scheduleDraw();
+      setTimeout(() => { E.resize(); V3.resize(); scheduleDraw(); }, 0);
+      (m === "3d" ? canvas3 : canvas).focus();
+    }
+    $("bl-slice").addEventListener("change", (e) => { st.slice = e.target.checked; scheduleDraw(); });
+    for (const r of D.ROTATIONS) $("bl-facing").append(h("option", { value: r.code }, r.name));
+    $("bl-facing").value = st.placeRot;
+    $("bl-facing").addEventListener("change", (e) => { st.placeRot = e.target.value; });
 
     /* ---------------- palette ---------------- */
     const idLabel = (id) => id.replace(/[\x00-\x1f]/g, (c) => "\\x" + c.charCodeAt(0).toString(16).padStart(2, "0"));
@@ -105,11 +134,12 @@
     });
     function addAtView(id) {
       const { w, h: vh } = E.size();
-      let cell = E.screenToCell(w / 2, vh / 2);
+      const cell = E.screenToCell(w / 2, vh / 2);
       cell.u = Math.max(0, Math.min(F.GRID - 1, cell.u)); cell.v = Math.max(0, Math.min(F.GRID - 1, cell.v));
-      for (let i = 0; i < F.GRID && E.componentsAtCell(cell.u, cell.v).length; i++) cell.u = (cell.u + 1) % F.GRID;
-      E.addAtCell(id, cell.u, cell.v);
-      say("Added " + D.item(id).name + ".");
+      for (let i = 0; i < F.GRID; i++) {                       // first free spot going right from the middle
+        if (E.addAtCell(id, (cell.u + i) % F.GRID, cell.v)) { say("Added " + D.item(id).name + "."); return; }
+      }
+      say("No room for that component here.", true);
     }
 
     /* ---------------- inspector ---------------- */
@@ -148,6 +178,11 @@
         $("bl-insp-problem").hidden = ok;
         $("bl-insp-problem").textContent = c.problem || "";
         $("bl-insp-fields").hidden = !ok;
+        const fp = $("f-footprint");
+        if (ok) {
+          const e = E.extent(c), n = [e.x1 - e.x0 + 1, e.y1 - e.y0 + 1, e.z1 - e.z0 + 1];
+          fp.textContent = n.every((v) => v === 1) ? "Fills 1 cell." : "Fills " + n.join(" x ") + " cells: x " + e.x0 + "-" + e.x1 + ", y " + e.y0 + "-" + e.y1 + ", z " + e.z0 + "-" + e.z1 + (E.insideGrid(e) ? "" : " (outside the build area)");
+        } else fp.textContent = "";
         ensureOption($("f-id"), c.id, "Unknown [" + idLabel(c.id) + "]");
         setVal($("f-id"), c.id);
         if (ok) {
@@ -215,9 +250,8 @@
 
     function placeAt(cell, record) {
       if (!st.placeId) { say("Pick a component in the list first."); return false; }
-      if (!E.inGrid(cell) || E.componentsAtCell(cell.u, cell.v).length) return false;
-      E.addAtCell(st.placeId, cell.u, cell.v, { record });
-      return true;
+      if (!E.inGrid(cell)) return false;
+      return !!E.addAtCell(st.placeId, cell.u, cell.v, { record });   // refused if it overlaps something or leaves the build area
     }
     function eraseAt(cell, record) {
       if (!E.inGrid(cell)) return;
@@ -297,6 +331,32 @@
     canvas.addEventListener("pointercancel", endDrag);
     canvas.addEventListener("pointerleave", () => { if (!drag) { hover = null; updateCoords(); scheduleDraw(); } });
 
+    /* ---- 3D view input ---- */
+    let drag3 = null;
+    canvas3.addEventListener("contextmenu", (e) => e.preventDefault());
+    canvas3.addEventListener("pointerdown", (e) => {
+      canvas3.focus(); canvas3.setPointerCapture(e.pointerId);
+      drag3 = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: 0, pan: e.button === 1 || e.button === 2 || e.shiftKey, button: e.button };
+      canvas3.style.cursor = "grabbing";
+    });
+    canvas3.addEventListener("pointermove", (e) => {
+      if (!drag3) return;
+      const dx = e.clientX - drag3.x, dy = e.clientY - drag3.y;
+      drag3.x = e.clientX; drag3.y = e.clientY; drag3.moved += Math.abs(dx) + Math.abs(dy);
+      if (drag3.moved > 4) { if (drag3.pan) V3.pan(dx, dy); else V3.orbit(dx, dy); scheduleDraw(); }
+    });
+    const end3 = (e) => {
+      if (!drag3) return;
+      const d = drag3; drag3 = null; canvas3.style.cursor = "grab";
+      if (d.moved > 4 || d.button !== 0 || e.type === "pointercancel") return;
+      const r = canvas3.getBoundingClientRect(), uid = V3.pick(e.clientX - r.left, e.clientY - r.top);
+      if (uid !== null) { isAdditive(e) ? E.toggle(uid) : E.select([uid]); }
+      else if (!isAdditive(e)) E.clearSelection();
+    };
+    canvas3.addEventListener("pointerup", end3);
+    canvas3.addEventListener("pointercancel", end3);
+    canvas3.addEventListener("wheel", (e) => { e.preventDefault(); V3.zoom(e.deltaY < 0 ? 1 / 1.12 : 1.12); scheduleDraw(); }, { passive: false });
+
     canvas.addEventListener("wheel", (e) => {
       e.preventDefault();
       const p = pt(e);
@@ -328,8 +388,8 @@
       : then());
 
     function afterLoad(count, label) {
-      E.fit();
-      const issues = F.validate(st.components).length;
+      fitView();
+      const issues = E.validate().length;
       say(label + ": " + count + " component" + (count === 1 ? "" : "s") + (issues ? ", " + issues + " problem(s) found - see Tools > Check save." : "."));
     }
 
@@ -388,7 +448,7 @@
       dialog("validate", "Check save for problems", 560, (body, entry) => {
         const holder = h("div");
         entry.refresh = () => {
-          const issues = F.validate(st.components);
+          const issues = E.validate();
           holder.replaceChildren();
           if (!issues.length) { holder.append(h("p", {}, st.components.length ? "No problems found." : "There is nothing to check yet.")); return; }
           const rows = issues.map((i) => h("tr", { "data-uid": i.uid, onclick: () => jumpTo(i.uid) }, h("td", {}, i.level), h("td", {}, i.text)));
@@ -405,10 +465,42 @@
       if (E.placed(c)) { E.setLayer(c[E.axes().l]); E.fit(); }
     }
 
+    function sizesDialog() {
+      dialog("sizes", "Component sizes", 560, (body) => {
+        const note = h("p", { class: "bl-muted" }, "How many cells each component fills along X, Y and Z when it has the +Z rotation. The saved position is the corner cell (lowest X, Y and Z); other rotations turn the whole part around that corner. Changes apply immediately and are kept in this browser.");
+        const filter = h("input", { type: "text", placeholder: "Filter components...", "aria-label": "Filter components" });
+        const multiOnly = h("input", { type: "checkbox" });
+        const tbody = h("tbody");
+        const rowFor = (it) => {
+          const dims = FP.dims(it.id);
+          const inputs = [0, 1, 2].map((i) => h("input", { type: "number", min: "1", max: String(FP.MAX), value: String(dims[i]), "aria-label": ["Width", "Height", "Depth"][i] + " of " + it.name }));
+          const tr = h("tr", { class: FP.isCustom(it.id) ? "custom" : "", "data-q": (it.name + " " + it.id).toLowerCase(), "data-multi": dims.some((n) => n > 1) ? "1" : "" },
+            h("td", {}, it.name), h("td", {}, idLabel(it.id)), ...inputs.map((i) => h("td", {}, i)));
+          inputs.forEach((inp) => inp.addEventListener("change", () => {
+            const d = inputs.map((x) => Number(x.value));
+            if (!FP.set(it.id, d)) { say("Sizes are whole numbers from 1 to " + FP.MAX + ".", true); inputs.forEach((x, i) => (x.value = String(FP.dims(it.id)[i]))); return; }
+            tr.classList.toggle("custom", FP.isCustom(it.id)); tr.dataset.multi = d.some((n) => n > 1) ? "1" : "";
+            E.changed(false); say("Size of " + it.name + ": " + d.join(" x ") + ".");
+          }));
+          return tr;
+        };
+        D.ITEMS.forEach((it) => tbody.append(rowFor(it)));
+        const apply = () => { const q = filter.value.trim().toLowerCase(); tbody.querySelectorAll("tr").forEach((tr) => { tr.hidden = (q && !tr.dataset.q.includes(q)) || (multiOnly.checked && !tr.dataset.multi); }); };
+        filter.addEventListener("input", apply); multiOnly.addEventListener("change", apply);
+        const out = h("textarea", { class: "bl-code", rows: 6, readonly: true, hidden: true, spellcheck: "false" });
+        body.append(note, h("div", { class: "bl-row2" }, filter, h("label", { class: "bl-check" }, multiOnly, " Only multi-cell")),
+          h("div", { class: "bl-scroll sunken-panel" }, h("table", { class: "bl-sizes-table" }, h("thead", {}, h("tr", {}, h("th", {}, "Component"), h("th", {}, "ID"), h("th", {}, "W"), h("th", {}, "H"), h("th", {}, "D"))), tbody)), out,
+          h("div", { class: "hd-actions" },
+            h("button", { type: "button", onclick: () => { out.hidden = false; out.value = FP.asCode(); out.select(); say("Paste this over DEFAULTS in js/footprints.js to make the sizes permanent."); } }, "Copy as code"),
+            h("button", { type: "button", onclick: () => { FP.reset(); closeDialog("sizes"); E.changed(false); sizesDialog(); say("Sizes reset to the built-in list."); } }, "Reset to defaults")));
+        apply();
+      });
+    }
+
     function shortcutsDialog() {
       const rows = [["Ctrl+O / Ctrl+S", "Open / save a file"], ["Ctrl+Z / Ctrl+Y", "Undo / redo"], ["Ctrl+C / X / V / D", "Copy / cut / paste / duplicate"], ["Delete", "Delete selection"],
         ["Ctrl+A", "Select the layer"], ["Ctrl+Shift+A", "Select everything"], ["Arrow keys", "Move selection one cell"], ["Page Up / Page Down", "Change layer"],
-        ["V  H  P  E", "Select / pan / place / erase tool"], ["Space + drag, middle-drag", "Pan the view"], ["Mouse wheel", "Zoom"], ["+  -  F", "Zoom in / out / fit"], ["Shift or Ctrl + click", "Add to selection"]];
+        ["V  H  P  E", "Select / pan / place / erase tool (2D)"], ["1  /  2", "2D / 3D view"], ["3D: drag, right-drag, wheel", "Orbit, pan, zoom"], ["3D: arrows, Shift+Page Up/Down", "Move selection in X/Z, in Y"], ["Space + drag, middle-drag", "Pan the view"], ["Mouse wheel", "Zoom"], ["+  -  F", "Zoom in / out / fit"], ["Shift or Ctrl + click", "Add to selection"]];
       dialog("shortcuts", "Keyboard shortcuts", 400, (body) => body.append(h("table", { class: "bl-keys" }, h("tbody", {}, rows.map(([k, v]) => h("tr", {}, h("td", {}, k), h("td", {}, v)))))));
     }
     function aboutDialog() {
@@ -416,7 +508,7 @@
         h("h3", {}, "BL save editor"),
         h("p", {}, "made by azwqxr. Built with 7.css and WinBox.js."),
         h("p", {}, "Save strings are read as: component ID, 4-character position, rotation, 4-character colour, optional material, then optional custom data, world ID and wire data. Anything the editor doesn't change - custom data, world IDs, wire data, and components it can't decode - is written back exactly as it was read."),
-        h("p", {}, "Wire lines on the grid are an experimental guess at the wire format and are only drawn, never written. Pasted or duplicated copies don't carry their world ID or wires, since those would clash with the originals."),
+        h("p", {}, "Wire lines on the grid are an experimental guess at the wire format and are only drawn, never written. Multi-cell parts (beams, panels, EEPROMs ...) are drawn using the sizes in Tools > Component sizes. Pasted or duplicated copies don't carry their world ID or wires, since those would clash with the originals."),
         h("p", {}, "Your work is autosaved in this browser. Use Save or Export to keep a copy.")));
     }
 
@@ -440,6 +532,10 @@
       d[a.u] = du; d[a.v] = a.flip ? -dv : dv;
       if (!E.moveBy([...st.selection], d)) say("Can't move: that would leave the 0-255 build area.", true);
     };
+    const moveWorld = (x, y, z) => {
+      if (!st.selection.size) return;
+      if (!E.moveBy([...st.selection], { x, y, z })) say("Can't move: that would leave the 0-255 build area.", true);
+    };
     const commands = {
       "file.new": () => (st.components.length ? ask("Start a new save?", "This clears the editor. Use Undo to bring it back, or Export first to keep a copy.", "New", () => { E.reset(); try { localStorage.removeItem(AUTOSAVE_KEY); } catch {} say("New save."); }) : E.reset()),
       "file.open": () => $("bl-file").click(),
@@ -457,11 +553,13 @@
       "view.grid": () => { st.showGrid = !st.showGrid; syncToolbar(); scheduleDraw(); },
       "view.ghost": () => { st.showGhost = !st.showGhost; syncToolbar(); scheduleDraw(); },
       "view.wires": () => { st.showWires = !st.showWires; syncToolbar(); scheduleDraw(); },
-      "view.palette": () => { $("bl-palette").hidden = !$("bl-palette").hidden; syncToolbar(); setTimeout(() => { E.resize(); scheduleDraw(); }, 0); },
-      "view.inspector": () => { $("bl-inspector").hidden = !$("bl-inspector").hidden; syncToolbar(); setTimeout(() => { E.resize(); scheduleDraw(); }, 0); },
-      "view.fit": () => E.fit(),
-      "view.zoomIn": () => { const s = E.size(); E.setZoom(st.zoom * 1.25, { x: s.w / 2, y: s.h / 2 }); },
-      "view.zoomOut": () => { const s = E.size(); E.setZoom(st.zoom / 1.25, { x: s.w / 2, y: s.h / 2 }); },
+      "view.palette": () => { $("bl-palette").hidden = !$("bl-palette").hidden; syncToolbar(); setTimeout(() => { E.resize(); V3.resize(); scheduleDraw(); }, 0); },
+      "view.inspector": () => { $("bl-inspector").hidden = !$("bl-inspector").hidden; syncToolbar(); setTimeout(() => { E.resize(); V3.resize(); scheduleDraw(); }, 0); },
+      "view.fit": fitView,
+      "view.zoomIn": () => { if (st.mode === "3d") { V3.zoom(1 / 1.25); scheduleDraw(); return; } const s = E.size(); E.setZoom(st.zoom * 1.25, { x: s.w / 2, y: s.h / 2 }); },
+      "view.zoomOut": () => { if (st.mode === "3d") { V3.zoom(1.25); scheduleDraw(); return; } const s = E.size(); E.setZoom(st.zoom / 1.25, { x: s.w / 2, y: s.h / 2 }); },
+      "mode.2d": () => setMode("2d"), "mode.3d": () => setMode("3d"),
+      "tools.sizes": sizesDialog,
       "view.layerUp": () => E.setLayer(st.layer + 1), "view.layerDown": () => E.setLayer(st.layer - 1),
       "tool.select": () => setTool("select"), "tool.pan": () => setTool("pan"), "tool.place": () => setTool("place"), "tool.erase": () => setTool("erase"),
       "tools.validate": validateDialog,
@@ -504,15 +602,17 @@
       else if (mod && k === "s") commands["file.save"]();
       else if (e.key === "Delete" || e.key === "Backspace") E.removeSelected();
       else if (e.key === "Escape") { E.clearSelection(); closeMenus(); }
-      else if (e.key === "ArrowLeft") moveSel(-1, 0);
-      else if (e.key === "ArrowRight") moveSel(1, 0);
-      else if (e.key === "ArrowUp") moveSel(0, -1);
-      else if (e.key === "ArrowDown") moveSel(0, 1);
-      else if (e.key === "PageUp") E.setLayer(st.layer + 1);
-      else if (e.key === "PageDown") E.setLayer(st.layer - 1);
+      else if (e.key === "ArrowLeft") (st.mode === "3d" ? moveWorld(-1, 0, 0) : moveSel(-1, 0));
+      else if (e.key === "ArrowRight") (st.mode === "3d" ? moveWorld(1, 0, 0) : moveSel(1, 0));
+      else if (e.key === "ArrowUp") (st.mode === "3d" ? moveWorld(0, 0, -1) : moveSel(0, -1));
+      else if (e.key === "ArrowDown") (st.mode === "3d" ? moveWorld(0, 0, 1) : moveSel(0, 1));
+      else if (e.key === "PageUp") (e.shiftKey && st.mode === "3d" ? moveWorld(0, 1, 0) : E.setLayer(st.layer + 1));
+      else if (e.key === "PageDown") (e.shiftKey && st.mode === "3d" ? moveWorld(0, -1, 0) : E.setLayer(st.layer - 1));
+      else if (!mod && k === "1") setMode("2d");
+      else if (!mod && k === "2") setMode("3d");
       else if (!mod && (k === "+" || k === "=")) commands["view.zoomIn"]();
       else if (!mod && k === "-") commands["view.zoomOut"]();
-      else if (!mod && k === "f") E.fit();
+      else if (!mod && k === "f") fitView();
       else if (!mod && k === "v") setTool("select");
       else if (!mod && k === "h") setTool("pan");
       else if (!mod && k === "p") setTool("place");
@@ -534,7 +634,7 @@
     E.on("clipboard", syncToolbar);
     const refreshOpenDialogs = () => Object.values(dialogs).forEach((d) => d.open && d.refresh && d.refresh());
 
-    new ResizeObserver(() => { E.resize(); scheduleDraw(); }).observe(wrap);
+    new ResizeObserver(() => { E.resize(); V3.resize(); scheduleDraw(); }).observe(wrap);
 
     buildPalette(); markPalette();
     if (window.innerWidth < 900) { $("bl-palette").hidden = true; $("bl-inspector").hidden = true; }
@@ -546,7 +646,7 @@
     } catch { /* storage blocked */ }
 
     refreshInspector(); syncToolbar(); updateStatus(); updateCoords();
-    setTimeout(() => { E.resize(); E.fit(); scheduleDraw(); }, 50);
+    setTimeout(() => { E.resize(); V3.resize(); fitView(); }, 50);
 
     window.BLApp = { commands, say }; // handy for debugging from the console
   }

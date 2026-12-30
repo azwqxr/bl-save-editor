@@ -32,7 +32,11 @@
     showGhost: true,
     showWires: false,
     tool: "select",
+    mode: "2d",
+    slice: false,
+    placeRot: "A",
     placeId: null,
+    version: 0,
     dirty: false,
     fileName: "",
   };
@@ -45,6 +49,61 @@
   const placed = (c) => !c.problem; // components that have a position
   const selected = () => state.components.filter((c) => state.selection.has(c.uid));
   const axes = () => PLANES[state.plane];
+
+
+  /* ---------------- footprints ---------------- */
+  /* Each rotation code turns the whole footprint around the component's corner cell. "A" (+Z) is the
+     unturned orientation the sizes in footprints.js are written for; the others are the quarter and half
+     turns that point +Z at the named direction:  o = -Z, E = +X, M = -X, B = +Y, D = -Y.
+     NOTE: the game's own rotation rules aren't known to this editor - if parts turn the wrong way,
+     fix the table below. */
+  const ROTATE = {
+    A: (x, y, z) => [x, y, z],
+    o: (x, y, z) => [-x, y, -z],
+    E: (x, y, z) => [z, y, -x],
+    M: (x, y, z) => [-z, y, x],
+    B: (x, y, z) => [x, z, -y],
+    D: (x, y, z) => [x, -z, y],
+  };
+  const FP = () => global.BLFootprints;
+
+  /* the box of cells a component fills: {x0,x1,y0,y1,z0,z1} (inclusive), not clipped to the grid */
+  function extent(c) {
+    const [w, hgt, d] = FP() ? FP().dims(c.id) : [1, 1, 1];
+    const turn = ROTATE[c.rot] || ROTATE.A;
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (const ox of [0, w - 1]) for (const oy of [0, hgt - 1]) for (const oz of [0, d - 1]) {
+      const p = turn(ox, oy, oz);
+      for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], p[i]); hi[i] = Math.max(hi[i], p[i]); }
+    }
+    return { x0: c.x + lo[0], x1: c.x + hi[0], y0: c.y + lo[1], y1: c.y + hi[1], z0: c.z + lo[2], z1: c.z + hi[2] };
+  }
+  const insideGrid = (e) => e.x0 >= 0 && e.y0 >= 0 && e.z0 >= 0 && e.x1 < GRID && e.y1 < GRID && e.z1 < GRID;
+  const overlaps = (a, b) => a.x0 <= b.x1 && a.x1 >= b.x0 && a.y0 <= b.y1 && a.y1 >= b.y0 && a.z0 <= b.z1 && a.z1 >= b.z0;
+  const isMulti = (c) => { const e = extent(c); return e.x1 > e.x0 || e.y1 > e.y0 || e.z1 > e.z0; };
+  /* the extent as plane coordinates for the current view: u/v cell ranges and the layer range */
+  function planeBox(c) {
+    const a = axes(), e = extent(c);
+    return { u0: e[a.u + "0"], u1: e[a.u + "1"], v0: e[a.v + "0"], v1: e[a.v + "1"], l0: e[a.l + "0"], l1: e[a.l + "1"] };
+  }
+  const onLayer = (c, layer = state.layer) => { const b = planeBox(c); return b.l0 <= layer && layer <= b.l1; };
+
+  /* could a new component go here? inside the build area and not overlapping anything */
+  function canPlace(id, rot, pos, ignoreUid) {
+    const probe = { id, rot, x: pos.x, y: pos.y, z: pos.z };
+    const e = extent(probe);
+    if (!insideGrid(e)) return false;
+    return !state.components.some((c) => placed(c) && c.uid !== ignoreUid && overlaps(e, extent(c)));
+  }
+  /* shift a component back inside the build area if its footprint sticks out */
+  function clampInside(c) {
+    const e = extent(c);
+    for (const k of ["x", "y", "z"]) {
+      if (e[k + "1"] > GRID - 1) c[k] -= e[k + "1"] - (GRID - 1);
+      if (e[k + "0"] < 0) c[k] += -e[k + "0"];
+      c[k] = Math.max(0, Math.min(GRID - 1, c[k]));
+    }
+  }
 
   function snapshot() {
     return { comps: state.components.map(F.clone), sel: [...state.selection], semi: state.endsWithSemicolon };
@@ -60,6 +119,7 @@
     redoStack = [];
   }
   function changed(markDirty = true) {
+    state.version++;
     if (markDirty) state.dirty = true;
     emit("change");
     emit("selection");
@@ -132,24 +192,26 @@
   }
   function clearSelection() { if (state.selection.size) { state.selection = new Set(); emit("selection"); } }
   function selectAll(layerOnly) {
-    const a = axes();
-    select(state.components.filter((c) => placed(c) && (!layerOnly || c[a.l] === state.layer)).map((c) => c.uid));
+    select(state.components.filter((c) => placed(c) && (!layerOnly || onLayer(c))).map((c) => c.uid));
   }
 
   /* ---------------- editing ---------------- */
-  function addComponent(id, pos, { record = true } = {}) {
+  function addComponent(id, pos, { record = true, rot = "A" } = {}) {
     const c = F.blank(id);
-    Object.assign(c, { x: 0, y: 0, z: 0 }, pos);
+    Object.assign(c, { x: 0, y: 0, z: 0, rot }, pos);
     const apply = () => { state.components.push(c); state.selection = new Set([c.uid]); };
     if (record) edit(apply); else { apply(); changed(); }
     return c;
   }
-  function addAtCell(id, u, v, opts) {
+
+  function addAtCell(id, u, v, opts = {}) {
     const a = axes();
     const pos = { x: 0, y: 0, z: 0 };
     pos[a.u] = u; pos[a.v] = v; pos[a.l] = state.layer;
-    return addComponent(id, pos, opts);
+    if (!canPlace(id, state.placeRot, pos)) return null;
+    return addComponent(id, pos, { ...opts, rot: state.placeRot });
   }
+
   function remove(uids, { record = true } = {}) {
     const set = new Set(uids);
     if (!set.size) return 0;
@@ -189,9 +251,9 @@
   function moveBy(uids, d, { record = true } = {}) {
     const targets = uids.map(byUid).filter((c) => c && placed(c));
     for (const c of targets) {
+      const e = extent(c);
       for (const k of ["x", "y", "z"]) {
-        const n = c[k] + (d[k] || 0);
-        if (n < 0 || n >= GRID) return false;
+        if (e[k + "0"] + (d[k] || 0) < 0 || e[k + "1"] + (d[k] || 0) >= GRID) return false;
       }
     }
     const apply = () => targets.forEach((c) => { for (const k of ["x", "y", "z"]) c[k] += d[k] || 0; });
@@ -216,15 +278,14 @@
   function paste(cell) {
     if (!state.clipboard.length) return 0;
     const a = axes();
-    const minU = Math.min(...state.clipboard.map((c) => c[a.u]));
-    const minV = Math.min(...state.clipboard.map((c) => c[a.v]));
+    const minU = Math.min(...state.clipboard.map((c) => planeBox(c).u0));
+    const minV = Math.min(...state.clipboard.map((c) => planeBox(c).v0));
     const dl = state.layer - state.clipboard[0][a.l];
     const du = cell ? cell.u - minU : 1, dv = cell ? cell.v - minV : 1;
     const fresh = state.clipboard.map(cloneForCopy);
     for (const c of fresh) {
-      c[a.u] = Math.max(0, Math.min(GRID - 1, c[a.u] + du));
-      c[a.v] = Math.max(0, Math.min(GRID - 1, c[a.v] + dv));
-      c[a.l] = Math.max(0, Math.min(GRID - 1, c[a.l] + (cell ? dl : 0)));
+      c[a.u] += du; c[a.v] += dv; c[a.l] += (cell ? dl : 0);
+      clampInside(c);
       c.raw = null;
     }
     edit(() => { state.components.push(...fresh); state.selection = new Set(fresh.map((c) => c.uid)); });
@@ -236,7 +297,8 @@
     const a = axes();
     const fresh = sel.map(cloneForCopy);
     for (const c of fresh) {
-      c[a.u] = Math.min(GRID - 1, c[a.u] + 1);
+      c[a.u] += 1;
+      clampInside(c);
       c.raw = null;
     }
     edit(() => { state.components.push(...fresh); state.selection = new Set(fresh.map((c) => c.uid)); });
@@ -254,14 +316,21 @@
   const inGrid = (cell) => cell.u >= 0 && cell.u < GRID && cell.v >= 0 && cell.v < GRID;
 
   function componentsAtCell(u, v, layer = state.layer) {
-    const a = axes();
-    return state.components.filter((c) => placed(c) && c[a.l] === layer && c[a.u] === u && c[a.v] === v);
+    return state.components.filter((c) => {
+      if (!placed(c)) return false;
+      const b = planeBox(c);
+      return b.l0 <= layer && layer <= b.l1 && u >= b.u0 && u <= b.u1 && v >= b.v0 && v <= b.v1;
+    });
   }
+
   const topAtCell = (u, v) => { const l = componentsAtCell(u, v); return l.length ? l[l.length - 1] : null; };
   function inRect(u0, v0, u1, v1) {
-    const a = axes();
     const [lu, hu] = [Math.min(u0, u1), Math.max(u0, u1)], [lv, hv] = [Math.min(v0, v1), Math.max(v0, v1)];
-    return state.components.filter((c) => placed(c) && c[a.l] === state.layer && c[a.u] >= lu && c[a.u] <= hu && c[a.v] >= lv && c[a.v] <= hv);
+    return state.components.filter((c) => {
+      if (!placed(c)) return false;
+      const b = planeBox(c);
+      return b.l0 <= state.layer && state.layer <= b.l1 && b.u1 >= lu && b.u0 <= hu && b.v1 >= lv && b.v0 <= hv;
+    });
   }
 
   function setPlane(p) {
@@ -292,16 +361,44 @@
     if (!canvas) return;
     const a = axes();
     let list = selected().filter(placed);
-    if (!list.length) list = state.components.filter((c) => placed(c) && c[a.l] === state.layer);
+    if (!list.length) list = state.components.filter((c) => placed(c) && onLayer(c));
     if (!list.length) list = state.components.filter(placed);
     if (!list.length) { state.zoom = 24; state.originX = 40; state.originY = 40; emit("view"); return; }
-    const us = list.map((c) => c[a.u]), vs = list.map((c) => displayV(c[a.v]));
-    const minU = Math.min(...us), maxU = Math.max(...us), minV = Math.min(...vs), maxV = Math.max(...vs);
+    const boxes = list.map(planeBox);
+    const minU = Math.min(...boxes.map((b) => b.u0)), maxU = Math.max(...boxes.map((b) => b.u1));
+    const dvs = boxes.flatMap((b) => [displayV(b.v0), displayV(b.v1)]);
+    const minV = Math.min(...dvs), maxV = Math.max(...dvs);
     const w = maxU - minU + 3, h = maxV - minV + 3;
     state.zoom = Math.max(6, Math.min(48, Math.floor(Math.min(viewW / w, viewH / h))));
     state.originX = viewW / 2 - ((minU + maxU + 1) / 2) * state.zoom;
     state.originY = viewH / 2 - ((minV + maxV + 1) / 2) * state.zoom;
     emit("view");
+  }
+
+
+  /* format checks, plus footprint checks (overlaps, parts that stick out of the build area) */
+  function validate() {
+    const issues = F.validate(state.components, { skipPositions: true });
+    const nameOf = (c) => (D.item(c.id) ? D.item(c.id).name : "Unknown (" + JSON.stringify(c.id) + ")");
+    const placedList = state.components.filter(placed);
+    const boxes = placedList.map((c) => ({ c, e: extent(c) }));
+    for (const { c, e } of boxes) if (!insideGrid(e)) issues.push({ uid: c.uid, level: "warning", text: nameOf(c) + " extends outside the 0-255 build area." });
+    const cells = new Map(), reported = new Set();
+    let budget = 3000000;
+    for (const { c, e } of boxes) {
+      for (let x = Math.max(0, e.x0); x <= Math.min(GRID - 1, e.x1); x++)
+        for (let y = Math.max(0, e.y0); y <= Math.min(GRID - 1, e.y1); y++)
+          for (let z = Math.max(0, e.z0); z <= Math.min(GRID - 1, e.z1); z++) {
+            if (--budget < 0) return issues;
+            const key = x + GRID * (y + GRID * z), other = cells.get(key);
+            if (other === undefined) cells.set(key, c.uid);
+            else if (other !== c.uid && !reported.has(c.uid)) {
+              reported.add(c.uid);
+              issues.push({ uid: c.uid, level: "warning", text: nameOf(c) + " overlaps another component at " + x + "," + y + "," + z + "." });
+            }
+          }
+    }
+    return issues;
   }
 
   /* ---------------- best-effort wire decoding (experimental) ---------------- */
@@ -367,33 +464,55 @@
     }
     ctx.strokeStyle = "#5a6a8a"; ctx.lineWidth = 1; ctx.strokeRect(x0 + .5, y0 + .5, size, size);
 
-    const visible = (sx, sy) => sx + z >= 0 && sy + z >= 0 && sx <= viewW && sy <= viewH;
-    const cellRect = (c) => { const p = cellToScreen(c[a.u], c[a.v]); return p; };
+    /* a footprint as a screen rectangle in the current view */
+    const screenBox = (c) => {
+      const b = planeBox(c);
+      const p0 = cellToScreen(b.u0, a.flip ? b.v1 : b.v0);   // top-left corner on screen
+      const w = (b.u1 - b.u0 + 1) * z, hgt = (b.v1 - b.v0 + 1) * z;
+      return { x: p0.x, y: p0.y, w, h: hgt, b };
+    };
+    const seen = (r) => r.x + r.w >= 0 && r.y + r.h >= 0 && r.x <= viewW && r.y <= viewH;
 
     /* the layer below, faintly, for context */
     if (state.showGhost && state.layer > 0) {
       ctx.globalAlpha = 0.22;
       for (const c of state.components) {
-        if (!placed(c) || c[a.l] !== state.layer - 1) continue;
-        const p = cellRect(c); if (!visible(p.x, p.y)) continue;
-        ctx.fillStyle = rgb(c.color); ctx.fillRect(p.x + 1, p.y + 1, z - 2, z - 2);
+        if (!placed(c) || !onLayer(c, state.layer - 1) || onLayer(c)) continue;
+        const r = screenBox(c); if (!seen(r)) continue;
+        ctx.fillStyle = rgb(c.color); ctx.fillRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
       }
       ctx.globalAlpha = 1;
     }
 
-    /* components of this layer */
+    /* components that fill this layer (the corner cell is marked on multi-cell parts) */
     const showText = z >= 16;
     ctx.font = `600 ${Math.max(8, Math.floor(z * 0.38))}px "Segoe UI", Tahoma, sans-serif`;
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     for (const c of state.components) {
-      if (!placed(c) || c[a.l] !== state.layer) continue;
-      const p = cellRect(c); if (!visible(p.x, p.y)) continue;
-      ctx.fillStyle = rgb(c.color); ctx.fillRect(p.x + 1, p.y + 1, z - 2, z - 2);
-      ctx.strokeStyle = "rgba(0,0,0,.45)"; ctx.lineWidth = 1; ctx.strokeRect(p.x + 1.5, p.y + 1.5, z - 3, z - 3);
-      if (!D.item(c.id)) { ctx.strokeStyle = "#ff5252"; ctx.setLineDash([3, 2]); ctx.strokeRect(p.x + 3, p.y + 3, z - 6, z - 6); ctx.setLineDash([]); }
+      if (!placed(c) || !onLayer(c)) continue;
+      const r = screenBox(c); if (!seen(r)) continue;
+      const here = c[a.l] === state.layer;            // false = the part continues from another layer
+      const multi = r.w > z + 1 || r.h > z + 1 || !here;
+      ctx.globalAlpha = here ? 1 : 0.6;
+      ctx.fillStyle = rgb(c.color); ctx.fillRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = multi ? "rgba(255,255,255,.55)" : "rgba(0,0,0,.45)"; ctx.lineWidth = 1;
+      ctx.strokeRect(r.x + 1.5, r.y + 1.5, r.w - 3, r.h - 3);
+      if (multi && z >= 8) {                           // inner cell lines so the footprint reads as N cells
+        ctx.strokeStyle = "rgba(0,0,0,.22)"; ctx.beginPath();
+        for (let i = 1; i < r.w / z - 0.01; i++) { const x = Math.round(r.x + i * z) + .5; ctx.moveTo(x, r.y + 1); ctx.lineTo(x, r.y + r.h - 1); }
+        for (let j = 1; j < r.h / z - 0.01; j++) { const y = Math.round(r.y + j * z) + .5; ctx.moveTo(r.x + 1, y); ctx.lineTo(r.x + r.w - 1, y); }
+        ctx.stroke();
+      }
+      if (!D.item(c.id)) { ctx.strokeStyle = "#ff5252"; ctx.setLineDash([3, 2]); ctx.strokeRect(r.x + 3, r.y + 3, r.w - 6, r.h - 6); ctx.setLineDash([]); }
+      if (here && multi) {                             // marker on the corner cell the save position refers to
+        const p = cellToScreen(c[a.u], c[a.v]);
+        ctx.fillStyle = "rgba(0,0,0,.65)"; ctx.fillRect(p.x + 1, p.y + 1, Math.min(7, z / 3), Math.min(7, z / 3));
+      }
       if (showText) {
         ctx.fillStyle = luminance(c.color) > 140 ? "#000" : "#fff";
-        ctx.fillText(label(c), p.x + z / 2, p.y + z / 2 + 1);
+        const p = cellToScreen(c[a.u], c[a.v]);
+        ctx.fillText(label(c), multi && r.w > z ? r.x + r.w / 2 : p.x + z / 2, multi && r.h > z ? r.y + r.h / 2 + 1 : p.y + z / 2 + 1);
       }
     }
 
@@ -410,12 +529,9 @@
     /* selection */
     ctx.lineWidth = 2; ctx.strokeStyle = "#3da5ff";
     for (const c of state.components) {
-      if (!state.selection.has(c.uid) || !placed(c)) continue;
-      if (c[a.l] !== state.layer) { // selected but on another layer: small marker only
-        continue;
-      }
-      const p = cellRect(c); if (!visible(p.x, p.y)) continue;
-      ctx.strokeRect(p.x + 1, p.y + 1, z - 2, z - 2);
+      if (!state.selection.has(c.uid) || !placed(c) || !onLayer(c)) continue;
+      const r = screenBox(c); if (!seen(r)) continue;
+      ctx.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
     }
 
     /* transient overlay: marquee / place preview / hover cell */
@@ -453,7 +569,7 @@
     undo, redo, canUndo, canRedo, discardLastUndo,
     setPlane, setLayer, setZoom, fit, resize, attachCanvas, draw,
     cellToScreen, screenToCell, inGrid, topAtCell, componentsAtCell, inRect, byUid, placed,
-    decodeWires, label,
+    decodeWires, label, extent, planeBox, canPlace, insideGrid, isMulti, onLayer, validate, clampInside, ROTATE,
     size: () => ({ w: viewW, h: viewH }),
     pushUndo, changed,
   };
