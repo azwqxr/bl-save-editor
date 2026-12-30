@@ -35,7 +35,7 @@
   function build() {
     const key = st.version + "|" + st.slice + "|" + st.layer;
     if (cache.key === key) return cache;
-    const occ = new Set(), items = [];
+    const occ = new Set(), items = [], glitch = E.glitched();
     const k = (x, y, z) => x + GRID * (y + GRID * z);
     const bounds = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity, z0: Infinity, z1: -Infinity };
 
@@ -51,11 +51,11 @@
       if (cells <= SPLIT_LIMIT) {
         for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) {
           occ.add(k(x, y, z));
-          items.push({ x0: x, y0: y, z0: z, x1: x + 1, y1: y + 1, z1: z + 1, r: col.r, g: col.g, b: col.b, uid: c.uid, mask: 63, unit: true });
+          items.push({ x0: x, y0: y, z0: z, x1: x + 1, y1: y + 1, z1: z + 1, r: col.r, g: col.g, b: col.b, uid: c.uid, glitch: glitch.has(c.uid), mask: 63, unit: true });
         }
       } else {
         if (cells <= OCCUPY_LIMIT) for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) occ.add(k(x, y, z));
-        items.push({ x0, y0, z0, x1: x1 + 1, y1: y1 + 1, z1: z1 + 1, r: col.r, g: col.g, b: col.b, uid: c.uid, mask: 63, unit: false });
+        items.push({ x0, y0, z0, x1: x1 + 1, y1: y1 + 1, z1: z1 + 1, r: col.r, g: col.g, b: col.b, uid: c.uid, glitch: glitch.has(c.uid), mask: 63, unit: false });
       }
       bounds.x0 = Math.min(bounds.x0, x0); bounds.x1 = Math.max(bounds.x1, x1 + 1);
       bounds.y0 = Math.min(bounds.y0, y0); bounds.y1 = Math.max(bounds.y1, y1 + 1);
@@ -131,7 +131,10 @@
     return vis;
   }
 
-  const shadeCss = (it, s) => "rgb(" + ((it.r * s) | 0) + "," + ((it.g * s) | 0) + "," + ((it.b * s) | 0) + ")";
+  const shadeCss = (it, s, flip) => {
+    const r = flip ? 255 - it.r : it.r, g = flip ? 255 - it.g : it.g, b = flip ? 255 - it.b : it.b;
+    return "rgb(" + ((r * s) | 0) + "," + ((g * s) | 0) + "," + ((b * s) | 0) + ")";
+  };
   function facePath(o, face) {
     ctx.beginPath();
     for (let k = 0; k < 4; k++) { const p = o + face.c[k] * 3; if (k) ctx.lineTo(pool[p], pool[p + 1]); else ctx.moveTo(pool[p], pool[p + 1]); }
@@ -174,14 +177,15 @@
     ctx.stroke();
 
     /* cubes, far to near */
-    const vis = frame(B);
+    const vis = frame(B), flash = E.flashPhase() === 1;
     for (const v of vis) {
       const o = v.i * 24;
+      const flip = flash && v.it.glitch;
       ctx.strokeStyle = "rgba(0,0,0,.38)"; ctx.lineWidth = 1;
       for (const face of FACES) {
         if (!(v.m & face.bit)) continue;
         facePath(o, face);
-        ctx.fillStyle = shadeCss(v.it, face.shade); ctx.fill();
+        ctx.fillStyle = shadeCss(v.it, face.shade, flip); ctx.fill();
         if (v.size > 7) ctx.stroke();
       }
     }

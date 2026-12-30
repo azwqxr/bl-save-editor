@@ -31,6 +31,7 @@
     "S": [3, 1, 1],   // 4 Bit Register
     "\u0003": [3, 1, 1],   // Beam 1x3
     "#=": [4, 1, 1],   // 1 Bit 1:8 Demux
+    "#0": [4, 1, 1],   // 8 Bit Buffer  (an 8-bit gate)
     "Z": [4, 1, 1],   // 8 Bit AND Gate
     "&": [4, 1, 1],   // 8 Bit NAND Gate
     "`": [4, 1, 1],   // 8 Bit NOR Gate
@@ -62,6 +63,7 @@
     "#L": [4, 1, 2],   // 8 Bit Multiplier
     "\u0006": [8, 1, 1],   // Beam 1x8
     "X": [8, 1, 1],   // EEPROM
+    "%e": [8, 1, 1],   // Shared EEPROM  (same as EEPROM)
     "#!": [8, 1, 1],   // HTTP Transmitter
     "#h": [8, 1, 1],   // Transmitter
     "#<": [6, 1, 2],   // 4 Bit 16:1 Mux

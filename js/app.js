@@ -51,6 +51,10 @@
       else el.textContent = "layer " + a.l.toUpperCase() + " " + st.layer;
     }
 
+    /* glitched (overlapping) components flash to their inverse colour every second */
+    let lastPhase = E.flashPhase();
+    setInterval(() => { const p = E.flashPhase(); if (p !== lastPhase) { lastPhase = p; if (E.glitched().size) scheduleDraw(); } }, 200);
+
     /* ---------------- toolbar ---------------- */
     for (const [key, p] of Object.entries(E.PLANES)) $("bl-plane").append(h("option", { value: key }, p.label));
 
@@ -508,7 +512,7 @@
         h("h3", {}, "BL save editor"),
         h("p", {}, "made by azwqxr. Built with 7.css and WinBox.js."),
         h("p", {}, "Save strings are read as: component ID, 4-character position, rotation, 4-character colour, optional material, then optional custom data, world ID and wire data. Anything the editor doesn't change - custom data, world IDs, wire data, and components it can't decode - is written back exactly as it was read."),
-        h("p", {}, "Wire lines on the grid are an experimental guess at the wire format and are only drawn, never written. Multi-cell parts (beams, panels, EEPROMs ...) are drawn using the sizes in Tools > Component sizes. Pasted or duplicated copies don't carry their world ID or wires, since those would clash with the originals."),
+        h("p", {}, "Wire lines on the grid are an experimental guess at the wire format and are only drawn, never written. Multi-cell parts (beams, panels, EEPROMs ...) are drawn using the sizes in Tools > Component sizes. Components that share a cell with another one are \"glitched\" and flash in their inverse colour every second. Pasted or duplicated copies don't carry their world ID or wires, since those would clash with the originals."),
         h("p", {}, "Your work is autosaved in this browser. Use Save or Export to keep a copy.")));
     }
 

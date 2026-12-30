@@ -32,6 +32,7 @@
     showGhost: true,
     showWires: false,
     tool: "select",
+    flashOverride: null,
     mode: "2d",
     slice: false,
     placeRot: "A",
@@ -54,16 +55,17 @@
   /* ---------------- footprints ---------------- */
   /* Each rotation code turns the whole footprint around the component's corner cell. "A" (+Z) is the
      unturned orientation the sizes in footprints.js are written for; the others are the quarter and half
-     turns that point +Z at the named direction:  o = -Z, E = +X, M = -X, B = +Y, D = -Y.
+     turns that point +Z at the named direction. Codes: A = back (+Z), I = front (-Z), E = right (+X),
+     M = left (-X), B = up (+Y), L = down (-Y).
      NOTE: the game's own rotation rules aren't known to this editor - if parts turn the wrong way,
      fix the table below. */
   const ROTATE = {
     A: (x, y, z) => [x, y, z],
-    o: (x, y, z) => [-x, y, -z],
+    I: (x, y, z) => [-x, y, -z],
     E: (x, y, z) => [z, y, -x],
     M: (x, y, z) => [-z, y, x],
     B: (x, y, z) => [x, z, -y],
-    D: (x, y, z) => [x, -z, y],
+    L: (x, y, z) => [x, -z, y],
   };
   const FP = () => global.BLFootprints;
 
@@ -171,7 +173,7 @@
     undoStack = []; redoStack = [];
     state.components = []; state.selection = new Set(); state.endsWithSemicolon = false;
     state.layer = 0; state.fileName = "";
-    state.dirty = false;
+    state.dirty = false; state.version++;
     emit("change"); emit("selection");
   }
   function toText(selectionOnly = false) {
@@ -376,6 +378,35 @@
   }
 
 
+
+  /* which components share a cell with another one - they are "glitched" and flash in the views */
+  let overlapCache = { version: -1, glitched: new Set(), where: new Map() };
+  function overlapScan() {
+    if (overlapCache.version === state.version) return overlapCache;
+    const glitched = new Set(), where = new Map(), cells = new Map();
+    let budget = 3000000;
+    outer: for (const c of state.components) {
+      if (!placed(c)) continue;
+      const e = extent(c);
+      for (let x = Math.max(0, e.x0); x <= Math.min(GRID - 1, e.x1); x++)
+        for (let y = Math.max(0, e.y0); y <= Math.min(GRID - 1, e.y1); y++)
+          for (let z = Math.max(0, e.z0); z <= Math.min(GRID - 1, e.z1); z++) {
+            if (--budget < 0) break outer;
+            const key = x + GRID * (y + GRID * z), other = cells.get(key);
+            if (other === undefined) cells.set(key, c.uid);
+            else if (other !== c.uid) { glitched.add(c.uid); glitched.add(other); if (!where.has(c.uid)) where.set(c.uid, [x, y, z]); }
+          }
+    }
+    overlapCache = { version: state.version, glitched, where };
+    return overlapCache;
+  }
+  const glitched = () => overlapScan().glitched;
+  /* 0 or 1, flipping every second (tests can pin it with state.flashOverride) */
+  const flashPhase = () => (state.flashOverride === null ? Math.floor(Date.now() / 1000) & 1 : state.flashOverride);
+  const inverted = (c) => ({ r: 255 - c.r, g: 255 - c.g, b: 255 - c.b });
+  /* the colour a component is drawn in right now: glitched ones flash to the inverse colour */
+  const shownColor = (c) => (flashPhase() && glitched().has(c.uid) ? inverted(c.color) : c.color);
+
   /* format checks, plus footprint checks (overlaps, parts that stick out of the build area) */
   function validate() {
     const issues = F.validate(state.components, { skipPositions: true });
@@ -383,20 +414,9 @@
     const placedList = state.components.filter(placed);
     const boxes = placedList.map((c) => ({ c, e: extent(c) }));
     for (const { c, e } of boxes) if (!insideGrid(e)) issues.push({ uid: c.uid, level: "warning", text: nameOf(c) + " extends outside the 0-255 build area." });
-    const cells = new Map(), reported = new Set();
-    let budget = 3000000;
-    for (const { c, e } of boxes) {
-      for (let x = Math.max(0, e.x0); x <= Math.min(GRID - 1, e.x1); x++)
-        for (let y = Math.max(0, e.y0); y <= Math.min(GRID - 1, e.y1); y++)
-          for (let z = Math.max(0, e.z0); z <= Math.min(GRID - 1, e.z1); z++) {
-            if (--budget < 0) return issues;
-            const key = x + GRID * (y + GRID * z), other = cells.get(key);
-            if (other === undefined) cells.set(key, c.uid);
-            else if (other !== c.uid && !reported.has(c.uid)) {
-              reported.add(c.uid);
-              issues.push({ uid: c.uid, level: "warning", text: nameOf(c) + " overlaps another component at " + x + "," + y + "," + z + "." });
-            }
-          }
+    for (const [uid, at] of overlapScan().where) {
+      const c = byUid(uid);
+      if (c) issues.push({ uid, level: "warning", text: nameOf(c) + " overlaps another component at " + at.join(",") + " (it flashes in the views)." });
     }
     return issues;
   }
@@ -479,7 +499,7 @@
       for (const c of state.components) {
         if (!placed(c) || !onLayer(c, state.layer - 1) || onLayer(c)) continue;
         const r = screenBox(c); if (!seen(r)) continue;
-        ctx.fillStyle = rgb(c.color); ctx.fillRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
+        ctx.fillStyle = rgb(shownColor(c)); ctx.fillRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
       }
       ctx.globalAlpha = 1;
     }
@@ -494,7 +514,7 @@
       const here = c[a.l] === state.layer;            // false = the part continues from another layer
       const multi = r.w > z + 1 || r.h > z + 1 || !here;
       ctx.globalAlpha = here ? 1 : 0.6;
-      ctx.fillStyle = rgb(c.color); ctx.fillRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
+      ctx.fillStyle = rgb(shownColor(c)); ctx.fillRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
       ctx.globalAlpha = 1;
       ctx.strokeStyle = multi ? "rgba(255,255,255,.55)" : "rgba(0,0,0,.45)"; ctx.lineWidth = 1;
       ctx.strokeRect(r.x + 1.5, r.y + 1.5, r.w - 3, r.h - 3);
@@ -510,7 +530,7 @@
         ctx.fillStyle = "rgba(0,0,0,.65)"; ctx.fillRect(p.x + 1, p.y + 1, Math.min(7, z / 3), Math.min(7, z / 3));
       }
       if (showText) {
-        ctx.fillStyle = luminance(c.color) > 140 ? "#000" : "#fff";
+        ctx.fillStyle = luminance(shownColor(c)) > 140 ? "#000" : "#fff";
         const p = cellToScreen(c[a.u], c[a.v]);
         ctx.fillText(label(c), multi && r.w > z ? r.x + r.w / 2 : p.x + z / 2, multi && r.h > z ? r.y + r.h / 2 + 1 : p.y + z / 2 + 1);
       }
@@ -569,7 +589,7 @@
     undo, redo, canUndo, canRedo, discardLastUndo,
     setPlane, setLayer, setZoom, fit, resize, attachCanvas, draw,
     cellToScreen, screenToCell, inGrid, topAtCell, componentsAtCell, inRect, byUid, placed,
-    decodeWires, label, extent, planeBox, canPlace, insideGrid, isMulti, onLayer, validate, clampInside, ROTATE,
+    decodeWires, label, extent, planeBox, canPlace, insideGrid, isMulti, onLayer, validate, clampInside, ROTATE, glitched, flashPhase, shownColor,
     size: () => ({ w: viewW, h: viewH }),
     pushUndo, changed,
   };
